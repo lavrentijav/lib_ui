@@ -78,6 +78,25 @@ void FocusManager::cleanup() {
 	return Instance;
 }
 
+[[nodiscard]] bool IsSelectionItemRole(QAccessible::Role role) {
+	return (role == QAccessible::ListItem)
+		|| (role == QAccessible::PageTab);
+}
+
+[[nodiscard]] QAccessibleInterface *FirstSelectedChild(
+		const QAccessibleInterface *parent) {
+	const auto count = parent->childCount();
+	for (auto i = 0; i != count; ++i) {
+		const auto item = parent->child(i);
+		if (item
+			&& IsSelectionItemRole(item->role())
+			&& item->state().selected) {
+			return item;
+		}
+	}
+	return nullptr;
+}
+
 } // namespace
 
 Widget::Widget(not_null<RpWidget*> widget) : QAccessibleWidget(widget) {
@@ -91,6 +110,7 @@ not_null<RpWidget*> Widget::rp() const {
 // Interface cast.
 
 void *Widget::interface_cast(QAccessible::InterfaceType type) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
 	if (type == QAccessible::SelectionInterface
 		&& rp()->accessibilitySelectionList()) {
 		return static_cast<QAccessibleSelectionInterface*>(this);
@@ -99,6 +119,7 @@ void *Widget::interface_cast(QAccessible::InterfaceType type) {
 		&& rp()->accessibilityOrientation().has_value()) {
 		return static_cast<QAccessibleAttributesInterface*>(this);
 	}
+#endif // QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
 	return QAccessibleWidget::interface_cast(type);
 }
 
@@ -237,7 +258,7 @@ QAccessibleInterface* Widget::focusChild() const {
 	// separate focused item) are not affected.
 	if (rp()->accessibilitySelectionList()
 		&& widget()->hasFocus()) {
-		if (const auto selected = selectedItem(0)) {
+		if (const auto selected = FirstSelectedChild(this)) {
 			return selected;
 		}
 	}
@@ -279,7 +300,7 @@ void Widget::doAction(const QString &actionName) {
 	// so only a selection list (the folder strip) is affected.
 	if (actionName == QAccessibleActionInterface::setFocusAction()
 		&& rp()->accessibilitySelectionList()) {
-		if (const auto selected = selectedItem(0)) {
+		if (const auto selected = FirstSelectedChild(this)) {
 			if (const auto widget = qobject_cast<QWidget*>(selected->object())) {
 				widget->setFocus(Qt::OtherFocusReason);
 				return;
@@ -292,20 +313,12 @@ void Widget::doAction(const QString &actionName) {
 	});
 }
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
 // Selection. A selection item is a child with the ListItem (or PageTab, for
 // a strip of tabs) role reporting selected = active; the selected one
 // resolves independently of focus. Plain buttons among the children are
 // excluded, and a locked folder reports selectable = false, so it is never
 // claimed as a successful selection.
-
-namespace {
-
-[[nodiscard]] bool IsSelectionItemRole(QAccessible::Role role) {
-	return (role == QAccessible::ListItem)
-		|| (role == QAccessible::PageTab);
-}
-
-} // namespace
 
 int Widget::selectedItemCount() const {
 	return int(selectedItems().size());
@@ -390,5 +403,6 @@ QVariant Widget::attributeValue(QAccessible::Attribute key) const {
 	}
 	return QVariant();
 }
+#endif // QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
 
 } // namespace Ui::Accessible

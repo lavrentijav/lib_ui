@@ -14,10 +14,15 @@ class RpWidget;
 
 namespace Ui::Accessible {
 
+// Qt only has these two interfaces since 6.9; the Windows tree is on 5.15.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
 class Widget
 	: public QAccessibleWidget
 	, public QAccessibleSelectionInterface
 	, public QAccessibleAttributesInterface {
+#else // QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+class Widget : public QAccessibleWidget {
+#endif // QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
 public:
 	explicit Widget(not_null<RpWidget*> widget);
 
@@ -47,6 +52,7 @@ public:
 	QStringList actionNames() const override;
 	void doAction(const QString &actionName) override;
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
 	// Selection. Exposed (via interface_cast) only for a List container, so UI
 	// Automation drives SelectionItem.Select() through pressAction() (a list
 	// item only implements pressAction, not toggleAction) and resolves the
@@ -65,6 +71,7 @@ public:
 	// vertical orientation.
 	QList<QAccessible::Attribute> attributeKeys() const override;
 	QVariant attributeValue(QAccessible::Attribute key) const override;
+#endif // QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
 
 };
 
